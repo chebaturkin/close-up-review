@@ -19,6 +19,7 @@ for (const [engine, width, height] of runs) {
       await page.goto(url, { waitUntil: 'networkidle' });
       const main = page.locator('main');
       await main.getByRole('heading', { name: /Первые секунды/ }).waitFor();
+      assert.equal(await main.locator('.intro .button').count(), 1);
       const pins = await main.getByRole('button', { name: /^Метка/ }).all();
       assert.equal(pins.length, 3);
       for (let i = 0; i < pins.length; i++) {
@@ -58,8 +59,13 @@ for (const [engine, width, height] of runs) {
         assert.ok(result.duration >= 20 && result.width > 0);
       }
 
-      await page.getByText('Смотреть учебный разбор', { exact: false }).click();
-      await playable(main.locator('.public-clip video'));
+      const videoToggle = page.getByText('Смотреть видеоразбор', { exact: true });
+      const publicVideo = main.locator('.public-clip video');
+      await videoToggle.click();
+      await playable(publicVideo);
+      await publicVideo.evaluate(async (video) => { video.muted = true; await video.play(); });
+      await videoToggle.click();
+      await page.waitForFunction(() => document.querySelector('.public-clip video').paused);
       await main.getByRole('link', { name: 'Забронировать разбор' }).click();
       await main.locator('[data-slot]').first().click();
       await main.getByText('Слот в резерве').waitFor();
@@ -208,7 +214,8 @@ for (const engine of [chromium, webkit]) {
       await page.waitForURL(/#example$/);
       await page.getByRole('link', { name: 'Забронировать разбор' }).tap();
       await page.getByRole('heading', { name: 'Выберите дату выдачи' }).waitFor();
-      await page.getByText('После выбора дата будет в резерве 10 минут.', { exact: false }).waitFor();
+      await page.getByText('С момента выбора у вас 10 минут на подтверждение.', { exact: false }).waitFor();
+      await page.getByRole('heading', { name: 'Ссылка и вопрос' }).waitFor();
       await page.locator('[data-slot]').first().tap();
       await page.getByText('Слот в резерве').waitFor();
       await page.waitForFunction(() => document.activeElement?.matches('.date[aria-pressed="true"]'));

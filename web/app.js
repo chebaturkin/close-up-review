@@ -86,21 +86,21 @@ function busy(button, action, problem) {
 const message = () => '<p class="message" role="alert" tabindex="-1"></p>';
 const page = (title, body, lead = '') => `<section class="page">${route() === 'review'
   ? '<a class="text-link" href="#requests">← Мои заявки</a>'
-  : '<a class="text-link" href="#example">← Открытый пример</a>'}<h1>${title}</h1>${lead ? `<p class="muted">${lead}</p>` : ''}${body}</section>`;
+  : '<a class="text-link" href="#example">← На главную</a>'}<h1>${title}</h1>${lead ? `<p class="muted">${lead}</p>` : ''}${body}</section>`;
 
 function example(jumpToSample) {
   main.innerHTML = `
   <section class="hero">
     <div class="intro">
-      <p class="eyebrow">Авторский разбор Миры Листовой</p>
+      <p class="byline">Видеоразбор с Мирой Листовой</p>
       <h1>Первые<br><i>секунды.</i></h1>
-      <p class="lede">Видеоразбор первого экрана сайта или портфолио. Покажу, что читатель понимает сразу и с какой правки стоит начать.</p>
-      <div class="actions">${actor.invited ? '<a href="#booking" class="button">Забронировать разбор</a>' : '<p class="muted">Запись по приглашению.</p>'}
-        <a class="text-link" href="#sample">Посмотреть пример</a></div>
-      <p class="fact">До трёх конкретных правок и один повторный просмотр.</p>
+      <p class="lede">Пришлите первый экран сайта или портфолио. Мира запишет личное видео, предложит до трёх правок и посмотрит один обновлённый вариант.</p>
+      <div class="actions">${actor.invited ? '<a href="#booking" class="button">Забронировать разбор</a>' :
+        '<a href="#sample" class="button">Открыть пример</a><p class="muted invite-note">Запись доступна по приглашению.</p>'}</div>
     </div>
     <figure class="figure" id="sample" aria-labelledby="sample-title">
-      <div class="figure-heading"><h2 id="sample-title" tabindex="-1">Книжная на углу</h2><span>Открытый пример</span></div>
+      <figcaption class="sample-caption"><h2 id="sample-title" tabindex="-1">Книжная на углу</h2>
+        <p>Нажмите метку, чтобы прочитать правку.</p></figcaption>
       <div class="figure-image"><img src="./assets/bookshop.png" width="1440" height="900" alt="Первый экран вымышленной книжной. Заголовок слева, дата встречи и кнопка рядом с иллюстрацией книг.">
       ${markers.map((marker, index) => `<div class="marker-position" style="--x:${100 * marker.x}%;--y:${100 * marker.y}%">
         <span class="pin-leader" aria-hidden="true"></span><span class="pin-elbow" aria-hidden="true"></span><span class="pin-target" aria-hidden="true"></span>
@@ -111,13 +111,12 @@ function example(jumpToSample) {
           <span class="annotation-title">${safe(title)}</span><span class="annotation-copy">${safe(copy)}</span>
         </div>`).join('')}
       </div>
-      <figcaption class="caption">Нажмите на метку, чтобы прочитать комментарий.</figcaption>
-      <details class="public-clip"><summary>Смотреть учебный разбор <span>23 секунды</span></summary>
+      <details class="public-clip"><summary class="video-toggle"><span class="play-icon" aria-hidden="true"></span><span>Смотреть видеоразбор</span><span class="clip-length">23 сек</span></summary>
         <video controls playsinline preload="none" aria-label="Учебный видеоразбор с титрами" src="./assets/bookshop-clip.mp4"></video>
       </details>
     </figure>
   </section>
-  <section class="offer-strip" aria-label="Что вы получите"><h2>Одна страница, один вопрос.</h2><p>К дате выдачи придёт личное видео и порядок правок. Пришлите обновлённый экран в течение семи суток, и я посмотрю его ещё раз.</p></section>`;
+  <section class="offer-strip"><h2>Одна страница, один вопрос</h2><p>Выберите дату выдачи и пришлите ссылку. После видеоразбора у вас будет семь дней, чтобы отправить обновлённый экран на повторный просмотр.</p></section>`;
   function select(index) {
     activeMarker = index;
     for (const button of main.querySelectorAll('.pin')) button.setAttribute('aria-pressed', Number(button.dataset.marker) === index);
@@ -186,10 +185,13 @@ async function booking(active) {
   const { slots, hold } = await api.slots();
   if (!active()) return;
   main.innerHTML = page('Заявка на разбор', `
-  <section class="panel"><h2>Выберите дату выдачи</h2><p class="muted">Дата показывает, когда будет готово видео. После выбора дата будет в резерве ${HOLD_TIME / 60_000} минут.</p>
-  ${slots.length ? `<ul class="dates">${slots.map((slot) => `<li><button type="button" class="date" aria-pressed="${hold?.slotId === slot.id}" data-slot="${safe(slot.id)}">${date(slot.due)}</button></li>`).join('')}</ul>` : '<p>Свободных дат пока нет.</p>'}</section>
-  ${hold ? `<div class="hold"><p><strong>Слот в резерве</strong> до ${clockFormatter.format(hold.expires)} МСК<span id="hold-clock" class="reserve-clock" aria-hidden="true"></span></p><p>Видео до <strong>${date(hold.due)}</strong></p></div>` : ''}
-  <form id="booking-form">
+  <div class="booking-workspace">
+  <section class="booking-dates" aria-labelledby="booking-dates-title"><h2 id="booking-dates-title">Выберите дату выдачи</h2><p class="muted">К этой дате будет готово видео. С момента выбора у вас ${HOLD_TIME / 60_000} минут на подтверждение.</p>
+  ${slots.length ? `<ul class="dates">${slots.map((slot) => `<li><button type="button" class="date" aria-pressed="${hold?.slotId === slot.id}" data-slot="${safe(slot.id)}">${date(slot.due)}</button></li>`).join('')}</ul>` : '<p>Свободных дат пока нет.</p>'}
+  ${hold ? `<div class="hold"><p><strong>Слот в резерве</strong> до ${clockFormatter.format(hold.expires)} МСК<span id="hold-clock" class="reserve-clock" aria-hidden="true"></span></p></div>` : ''}
+  </section>
+  <form id="booking-form" aria-labelledby="booking-form-title">
+  <h2 id="booking-form-title">Ссылка и вопрос</h2>
   <label>Ссылка на страницу<input name="url" type="url" maxlength="2048" placeholder="https://knizhnaya.example/" value="${safe(draft.url)}" required></label>
   <label>Главный вопрос<textarea name="question" maxlength="500" placeholder="Что вы хотите уточнить про первый экран?" required>${safe(draft.question)}</textarea></label>
   ${api.isDemo ? '<div><button type="button" class="button quiet" id="fill-sample">Подставить вымышленный пример</button></div>' : shotField()}
@@ -197,7 +199,7 @@ async function booking(active) {
   ${!hold && slots.length ? '<small>Выберите дату выдачи, чтобы подтвердить заявку.</small>' : ''}
   <div class="actions"><button type="submit" class="button" ${hold ? '' : 'disabled'}>Подтвердить заявку</button></div>
   ${api.isDemo ? '<small>Заявка в демо сохранится в этом браузере.</small>' : ''}
-  </form>`);
+  </form></div>`);
   const form = main.querySelector('#booking-form');
   const problem = form.querySelector('.message');
   const save = () => { draft.url = form.elements.url.value; draft.question = form.elements.question.value; saveDraft(); };
@@ -247,11 +249,16 @@ function reviewHtml(item) {
   return `<div class="result"><h3>Комментарий Миры</h3><p>${safe(review.comment)}</p>
     <h3 class="edit-title">Правки по порядку</h3>
     <ol>${review.edits.map((edit) => `<li>${safe(edit)}</li>`).join('')}</ol>
-    ${review.video || api.isDemo ? `<details><summary>Смотреть видео</summary><video controls playsinline preload="none" ${review.video ? `data-private-src="${safe(review.video)}"` : 'src="./assets/bookshop-clip.mp4"'}></video></details>` : ''}
+    ${review.video || api.isDemo ? `<details class="private-clip"><summary class="video-toggle"><span class="play-icon" aria-hidden="true"></span><span>Смотреть видео</span></summary><video controls playsinline preload="none" ${review.video ? `data-private-src="${safe(review.video)}"` : 'src="./assets/bookshop-clip.mp4"'}></video></details>` : ''}
     ${item.update ? `<p><strong>Повторный просмотр</strong> · ответ до ${date(item.update.due)}</p><p>${safe(item.update.answer ?? 'Обновление получено.')}</p>` : ''}
     </div>`;
 }
 function wireMedia() {
+  for (const clip of main.querySelectorAll('.public-clip, .private-clip')) {
+    clip.addEventListener('toggle', () => {
+      if (!clip.open) clip.querySelector('video').pause();
+    });
+  }
   if (api.isDemo) return;
   for (const media of main.querySelectorAll('[data-private-src]')) {
     const details = media.closest('details');
@@ -398,6 +405,7 @@ async function render(focus = true) {
   const active = () => ownVersion === stateVersion;
   const view = route();
   syncBack();
+  main.classList.toggle('route-enter', focus);
   try {
     for (const link of document.querySelectorAll('nav a')) {
       if (link.hash.slice(1) === view) link.setAttribute('aria-current', 'page');
