@@ -1,0 +1,16 @@
+**
+!Dockerfile
+!package.json
+!package-lock.json
+!web/
+!web/**
+!scripts/
+!scripts/build.mjs
+!scripts/preview.mjs
+!server/
+!server/**
+!demo-fixtures/
+!demo-fixtures/public-examples/
+!demo-fixtures/public-examples/bookshop/
+!demo-fixtures/public-examples/bookshop/first-screen.png
+!demo-fixtures/public-examples/bookshop/bookshop-clip.mp4

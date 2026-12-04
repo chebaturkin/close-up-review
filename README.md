@@ -30,6 +30,22 @@ node --env-file=.env server/index.mjs
 
 Сервер сверяет подписанные данные Telegram и проверяет Telegram ID и роль для каждого запроса к заявке и вложениям. Для среды без сторонних cookie после подписанного входа API может использовать токен в памяти вкладки. Закрытое видео загружается авторизованным запросом при открытии. Обычный серверный ответ поддерживает запрос диапазона. GitHub Pages публикует только статический демонстрационный контур.
 
+### Запуск в Docker
+
+Задайте секреты бота, автора и сессии в локальном `.env`. Укажите публичный HTTPS-адрес сервиса в `CLOSEUP_ORIGIN`, например `https://reviews.example`. Порт в этом примере доступен HTTPS-прокси на том же сервере.
+
+```sh
+docker build --tag close-up-review .
+docker volume create close-up-data
+docker run --detach --name close-up-review --restart unless-stopped \
+  --env-file .env --env HOST=0.0.0.0 --env PORT=4191 \
+  --env CLOSEUP_LOCAL=0 --env CLOSEUP_DATA=/data \
+  --mount type=volume,source=close-up-data,target=/data \
+  --publish 127.0.0.1:4191:4191 close-up-review
+```
+
+Для управляемого хостинга настройте порт `4191` и постоянный том `/data` с правом записи для UID `1000`. В этом томе хранятся SQLite и закрытые видео. В BotFather укажите HTTPS-адрес с параметром `?mode=server`. [Документация Docker о томах](https://docs.docker.com/engine/storage/volumes/)
+
 ## Проверки
 
 ```sh

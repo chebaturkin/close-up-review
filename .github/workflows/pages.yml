@@ -11,6 +11,38 @@ concurrency:
   group: close-up-pages
   cancel-in-progress: false
 jobs:
+  server-container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify the server image
+        run: |
+          docker build --tag close-up-smoke .
+          docker volume create close-up-smoke-data
+          start() {
+            docker run --detach --name close-up-smoke \
+              --publish 127.0.0.1:14191:4191 \
+              --mount type=volume,source=close-up-smoke-data,target=/data \
+              --env CLOSEUP_BOT_TOKEN=local-smoke-fixture \
+              --env CLOSEUP_SESSION_SECRET=close-up-smoke-fixture-session-secret \
+              --env CLOSEUP_AUTHOR_ID=101 \
+              --env CLOSEUP_INVITE_CODE=close-up-smoke-invite \
+              --env CLOSEUP_ORIGIN=https://close-up.example \
+              close-up-smoke
+            curl --fail --silent --show-error --retry 15 --retry-connrefused \
+              --retry-delay 1 --output /dev/null http://127.0.0.1:14191/
+          }
+          start
+          curl --fail --silent --show-error --head --output /dev/null \
+            http://127.0.0.1:14191/assets/bookshop-clip.mp4
+          status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            http://127.0.0.1:14191/api/bookings)
+          test "$status" = 401
+          docker exec close-up-smoke sh -c 'test -s /data/close-up.sqlite && touch /data/volume-probe'
+          docker rm --force close-up-smoke
+          start
+          docker exec close-up-smoke sh -c 'test -s /data/close-up.sqlite && test -f /data/volume-probe'
+
   deploy:
     environment:
       name: github-pages
