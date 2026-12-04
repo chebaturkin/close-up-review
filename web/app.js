@@ -1,6 +1,6 @@
 import { demoApi } from './demo.js';
 import { signedApi, telegramApp } from './api.js';
-import { GUIDE, UPDATE_WINDOW } from './domain.js';
+import { GUIDE, HOLD_TIME, UPDATE_WINDOW } from './domain.js';
 
 const markers = [
   { x: 94 / 1440, y: 263 / 900, title: 'Книги, которые остаются', copy: 'Заголовок запоминается. Чтобы читатель сразу понял, куда может прийти, стоит назвать клуб и частоту встреч.' },
@@ -10,6 +10,10 @@ const markers = [
 const statuses = {
   confirmed: 'Заявка подтверждена', working: 'В работе', issued: 'Разбор выдан',
   recheck: 'Обновление на повторном просмотре', finished: 'Повторный просмотр готов', cancelled: 'Заявка отменена',
+};
+const nextStep = {
+  confirmed: 'Видео и правки появятся в этой заявке.',
+  working: 'Мира смотрит ваш первый экран и готовит рекомендации.',
 };
 const sample = {
   url: 'https://knizhnaya.example/',
@@ -41,7 +45,7 @@ const date = (millis) => `${dateFormatter.format(millis)} МСК`;
 const route = () => location.hash.slice(1).split('/')[0] || 'example';
 const go = (where) => { if (location.hash === `#${where}`) void render(); else location.hash = where; };
 const routeParent = new Map([
-  ['booking', 'example'], ['requests', 'example'], ['author', 'example'], ['review', 'requests'],
+  ['sample', 'example'], ['booking', 'example'], ['requests', 'example'], ['author', 'example'], ['review', 'requests'],
 ]);
 let backButton;
 function isTelegramLaunch(params) { return telegramFields.some((field) => params.has(field)); }
@@ -84,18 +88,19 @@ const page = (title, body, lead = '') => `<section class="page">${route() === 'r
   ? '<a class="text-link" href="#requests">← Мои заявки</a>'
   : '<a class="text-link" href="#example">← Открытый пример</a>'}<h1>${title}</h1>${lead ? `<p class="muted">${lead}</p>` : ''}${body}</section>`;
 
-function example() {
+function example(jumpToSample) {
   main.innerHTML = `
   <section class="hero">
     <div class="intro">
       <p class="eyebrow">Авторский разбор Миры Листовой</p>
       <h1>Первые<br><i>секунды.</i></h1>
       <p class="lede">Видеоразбор первого экрана сайта или портфолио. Покажу, что читатель понимает сразу и с какой правки стоит начать.</p>
-      <div class="actions">${actor.invited ? '<a href="#booking" class="button">Забронировать разбор</a>' : '<p class="muted">Запись по приглашению.</p>'}</div>
-      <p class="fact">Один экран, до трёх правок и один повторный просмотр.</p>
+      <div class="actions">${actor.invited ? '<a href="#booking" class="button">Забронировать разбор</a>' : '<p class="muted">Запись по приглашению.</p>'}
+        <a class="text-link" href="#sample">Посмотреть пример</a></div>
+      <p class="fact">До трёх конкретных правок и один повторный просмотр.</p>
     </div>
-    <figure class="figure">
-      <div class="figure-heading"><h2>Книжная на углу</h2><span>Открытый пример</span></div>
+    <figure class="figure" id="sample" aria-labelledby="sample-title">
+      <div class="figure-heading"><h2 id="sample-title" tabindex="-1">Книжная на углу</h2><span>Открытый пример</span></div>
       <div class="figure-image"><img src="./assets/bookshop.png" width="1440" height="900" alt="Первый экран вымышленной книжной. Заголовок слева, дата встречи и кнопка рядом с иллюстрацией книг.">
       ${markers.map((marker, index) => `<div class="marker-position" style="--x:${100 * marker.x}%;--y:${100 * marker.y}%">
         <span class="pin-leader" aria-hidden="true"></span><span class="pin-elbow" aria-hidden="true"></span><span class="pin-target" aria-hidden="true"></span>
@@ -121,6 +126,10 @@ function example() {
   }
   for (const button of main.querySelectorAll('.pin')) button.onclick = () => select(Number(button.dataset.marker));
   select(activeMarker);
+  if (jumpToSample) {
+    main.querySelector('#sample-title').focus({ preventScroll: true });
+    main.querySelector('#sample').scrollIntoView({ block: 'start' });
+  }
 }
 
 function screenshotEditor(form, state) {
@@ -177,33 +186,40 @@ async function booking(active) {
   const { slots, hold } = await api.slots();
   if (!active()) return;
   main.innerHTML = page('Заявка на разбор', `
-  <section class="panel"><h2>Выберите срок</h2><p class="muted">Дата показывает, когда будет готово видео. Созвон не нужен.</p>
-  ${slots.length ? `<ul class="dates">${slots.map((slot) => `<li><button type="button" class="date ${hold?.slotId === slot.id ? 'current' : ''}" data-slot="${safe(slot.id)}">${date(slot.due)}</button></li>`).join('')}</ul>` : '<p>Свободных дат пока нет.</p>'}</section>
-  ${hold ? `<div class="hold"><p><strong>Слот в резерве</strong> до ${clockFormatter.format(hold.expires)} МСК <span id="hold-clock"></span></p><p>Видео до <strong>${date(hold.due)}</strong></p></div>` : ''}
+  <section class="panel"><h2>Выберите дату выдачи</h2><p class="muted">Дата показывает, когда будет готово видео. После выбора дата будет в резерве ${HOLD_TIME / 60_000} минут.</p>
+  ${slots.length ? `<ul class="dates">${slots.map((slot) => `<li><button type="button" class="date" aria-pressed="${hold?.slotId === slot.id}" data-slot="${safe(slot.id)}">${date(slot.due)}</button></li>`).join('')}</ul>` : '<p>Свободных дат пока нет.</p>'}</section>
+  ${hold ? `<div class="hold"><p><strong>Слот в резерве</strong> до ${clockFormatter.format(hold.expires)} МСК<span id="hold-clock" class="reserve-clock" aria-hidden="true"></span></p><p>Видео до <strong>${date(hold.due)}</strong></p></div>` : ''}
   <form id="booking-form">
   <label>Ссылка на страницу<input name="url" type="url" maxlength="2048" placeholder="https://knizhnaya.example/" value="${safe(draft.url)}" required></label>
   <label>Главный вопрос<textarea name="question" maxlength="500" placeholder="Что вы хотите уточнить про первый экран?" required>${safe(draft.question)}</textarea></label>
-  ${api.isDemo ? '<div><button type="button" class="button quiet" id="sample">Подставить вымышленный пример</button></div>' : shotField()}
+  ${api.isDemo ? '<div><button type="button" class="button quiet" id="fill-sample">Подставить вымышленный пример</button></div>' : shotField()}
   ${message()}
+  ${!hold && slots.length ? '<small>Выберите дату выдачи, чтобы подтвердить заявку.</small>' : ''}
   <div class="actions"><button type="submit" class="button" ${hold ? '' : 'disabled'}>Подтвердить заявку</button></div>
+  ${api.isDemo ? '<small>Заявка в демо сохранится в этом браузере.</small>' : ''}
   </form>`);
   const form = main.querySelector('#booking-form');
   const problem = form.querySelector('.message');
   const save = () => { draft.url = form.elements.url.value; draft.question = form.elements.question.value; saveDraft(); };
   form.oninput = save;
   if (api.isDemo) {
-    main.querySelector('#sample').onclick = () => {
+    main.querySelector('#fill-sample').onclick = () => {
       form.elements.url.value = sample.url; form.elements.question.value = sample.question; save();
     };
   } else screenshotEditor(form, draft);
   for (const button of main.querySelectorAll('[data-slot]')) {
-    button.onclick = () => busy(button, async () => { save(); await api.reserve(button.dataset.slot); await render(false); }, problem);
+    button.onclick = () => busy(button, async () => {
+      save();
+      await api.reserve(button.dataset.slot);
+      await render(false);
+      main.querySelector('.date[aria-pressed="true"]')?.focus({ preventScroll: true });
+    }, problem);
   }
   if (hold) {
     const count = main.querySelector('#hold-clock');
     const tick = () => {
       const remaining = Math.max(0, Math.ceil((hold.expires - Date.now()) / 1000));
-      count.textContent = ` · ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`;
+      count.textContent = ` · осталось ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`;
       if (!remaining) { clearInterval(timer); save(); void render(false); }
     };
     timer = setInterval(tick, 1000);
@@ -229,6 +245,7 @@ function reviewHtml(item) {
   if (!item.review) return '';
   const review = item.review;
   return `<div class="result"><h3>Комментарий Миры</h3><p>${safe(review.comment)}</p>
+    <h3 class="edit-title">Правки по порядку</h3>
     <ol>${review.edits.map((edit) => `<li>${safe(edit)}</li>`).join('')}</ol>
     ${review.video || api.isDemo ? `<details><summary>Смотреть видео</summary><video controls playsinline preload="none" ${review.video ? `data-private-src="${safe(review.video)}"` : 'src="./assets/bookshop-clip.mp4"'}></video></details>` : ''}
     ${item.update ? `<p><strong>Повторный просмотр</strong> · ответ до ${date(item.update.due)}</p><p>${safe(item.update.answer ?? 'Обновление получено.')}</p>` : ''}
@@ -271,7 +288,9 @@ async function requests(active, selected) {
   const list = selected ? bookings.filter((item) => item.id === selected) : bookings;
   main.innerHTML = page('Мои заявки', !list.length ? `<p>${selected ? 'Разбор недоступен.' : 'У вас пока нет подтверждённых заявок.'}</p><a class="button" href="#example">К открытому примеру</a>` :
     list.map((item) => `<article class="booking" data-booking="${safe(item.id)}">
-      <h2 tabindex="-1">${statuses[item.status]}</h2>${labels(item)}<p>${safe(item.question)}</p>
+      <h2 tabindex="-1">${statuses[item.status]}</h2>${labels(item)}
+      ${nextStep[item.status] ? `<p class="next-step">${nextStep[item.status]}</p>` : ''}
+      <p>${safe(item.question)}</p>
       ${item.cancelReason ? `<p class="muted">${safe(item.cancelReason)}</p>` : ''}
       ${attachHtml(item.screenshot)}${reviewHtml(item)}
       ${item.review ? `<p><a class="text-link" href="#review/${safe(item.id)}">Личная страница разбора</a></p>` : ''}
@@ -387,7 +406,7 @@ async function render(focus = true) {
     if (view === 'booking') await booking(active);
     else if (view === 'requests' || view === 'review') await requests(active, view === 'review' && location.hash.split('/')[1]);
     else if (view === 'author') await author(active);
-    else example();
+    else example(view === 'sample');
     if (active()) wireMedia();
     if (focus && active() && !main.contains(document.activeElement)) {
       main.focus({ preventScroll: true });

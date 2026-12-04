@@ -33,6 +33,7 @@ for (const [engine, width, height] of runs) {
         await pins[i].focus();
         await page.keyboard.press('Enter');
         assert.equal(await pins[i].getAttribute('aria-pressed'), 'true');
+        assert.equal(await pins[i].evaluate((pin) => getComputedStyle(pin).outlineWidth), '3px');
       }
       assert.equal(await main.locator('.annotation strong').textContent(), 'Подробнее');
       const extent = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
@@ -65,6 +66,7 @@ for (const [engine, width, height] of runs) {
       await main.getByRole('button', { name: 'Подставить вымышленный пример' }).click();
       await main.getByRole('button', { name: 'Подтвердить заявку' }).click();
       await main.getByRole('heading', { name: 'Заявка подтверждена' }).waitFor();
+      await main.getByText('Видео и правки появятся в этой заявке.').waitFor();
       await page.reload({ waitUntil: 'networkidle' });
       await main.getByRole('heading', { name: 'Заявка подтверждена' }).waitFor();
       await page.getByRole('link', { name: 'Автор демо' }).click();
@@ -196,9 +198,20 @@ for (const engine of [chromium, webkit]) {
       }
       assert.equal(await pins[0].evaluate((pin) => getComputedStyle(pin).webkitTapHighlightColor), 'rgba(0, 0, 0, 0)');
       assert.equal(await page.locator('.annotation strong').textContent(), 'Подробнее');
+      const sample = page.getByRole('link', { name: 'Посмотреть пример' });
+      assert.equal(await sample.count(), 1);
+      assert.equal(await sample.getAttribute('href'), '#sample');
+      await sample.tap();
+      await page.waitForURL(/#sample$/);
+      await page.waitForFunction(() => document.activeElement?.id === 'sample-title');
+      await page.evaluate(() => window.shellProbe.back());
+      await page.waitForURL(/#example$/);
       await page.getByRole('link', { name: 'Забронировать разбор' }).tap();
+      await page.getByRole('heading', { name: 'Выберите дату выдачи' }).waitFor();
+      await page.getByText('После выбора дата будет в резерве 10 минут.', { exact: false }).waitFor();
       await page.locator('[data-slot]').first().tap();
       await page.getByText('Слот в резерве').waitFor();
+      await page.waitForFunction(() => document.activeElement?.matches('.date[aria-pressed="true"]'));
       await page.getByLabel('Ссылка на страницу').fill('https://knizhnaya.example/draft');
       await page.getByLabel('Главный вопрос').fill('Черновик заявки для WebView');
       await page.reload({ waitUntil: 'networkidle' });
