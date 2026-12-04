@@ -182,6 +182,9 @@ for (const engine of [chromium, webkit]) {
       assert.ok((await page.locator('.site-head').boundingBox()).y >= 61, 'Updated safe area is ignored');
       const pins = await page.getByRole('button', { name: /^Метка/ }).all();
       assert.equal(pins.length, 3);
+      const clipPosition = () => page.locator('.public-clip summary')
+        .evaluate((element) => element.getBoundingClientRect().top + scrollY);
+      const initialClipPosition = await clipPosition();
       let bottom = 0;
       for (const pin of pins) {
         const rect = await pin.boundingBox();
@@ -189,7 +192,9 @@ for (const engine of [chromium, webkit]) {
         bottom = rect.y + rect.height;
         await pin.tap();
         assert.equal(await pin.getAttribute('aria-pressed'), 'true');
+        assert.ok(Math.abs(await clipPosition() - initialClipPosition) < 1, 'Changing the annotation moved the video control');
       }
+      assert.equal(await pins[0].evaluate((pin) => getComputedStyle(pin).webkitTapHighlightColor), 'rgba(0, 0, 0, 0)');
       assert.equal(await page.locator('.annotation strong').textContent(), 'Подробнее');
       await page.getByRole('link', { name: 'Забронировать разбор' }).tap();
       await page.locator('[data-slot]').first().tap();

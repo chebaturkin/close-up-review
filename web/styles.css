@@ -64,9 +64,11 @@ h3 { font-size: 1.34rem; line-height: 1.22; }
 .figure-image img { width: 100%; height: auto; }
 .pin { display: grid; align-items: center; justify-items: center; place-items: center; position: absolute; transform: translate(-50%, -50%); min-width: 40px; min-height: 40px; padding: 0; border: 2px solid #faf5e8; border-radius: 50%; background: var(--accent); color: #fff; font-weight: bold; box-shadow: 0 3px 8px #2c20194d; }
 .pin[aria-pressed="true"] { background: var(--green); outline: 2px solid var(--green); outline-offset: 2px; }
-.annotation { display: grid; grid-template-columns: minmax(0, 1fr) 1.35fr; gap: 1rem; min-height: 90px; border-bottom: 1px solid var(--line); padding: 13px 0; }
-.annotation p { font-size: .84rem; color: var(--muted); }
-.annotation strong { font-family: var(--display); font-size: 1.12rem; font-weight: normal; }
+.annotation { display: grid; min-height: 90px; border-bottom: 1px solid var(--line); padding: 13px 0; }
+.annotation-note { grid-area: 1 / 1; display: grid; grid-template-columns: minmax(0, 1fr) 1.35fr; gap: 1rem; align-content: start; }
+.annotation-reserve { visibility: hidden; }
+.annotation-copy { font-size: .84rem; color: var(--muted); }
+.annotation-title { font-family: var(--display); font-size: 1.12rem; font-weight: normal; }
 .caption { margin-top: .55rem; font-size: .77rem; color: var(--muted); }
 .offer-strip { display: grid; grid-template-columns: 1fr 1.25fr; gap: 1.5rem; border-top: 1px solid var(--line); margin-top: 2.3rem; padding-top: 1.4rem; }
 .offer-strip h2 { font-size: clamp(1.55rem, 2.6vw, 2.35rem); }
@@ -130,8 +132,9 @@ summary { cursor: pointer; }
   .intro .fact { margin-top: .55rem; }
   .eyebrow { margin-bottom: .62rem; }
   .pin { min-width: 36px; min-height: 36px; }
-  .annotation { grid-template-columns: 1fr; gap: .18rem; min-height: 0; padding-block: .62rem .77rem; }
-  .annotation strong { font-size: 1.03rem; }
+  .annotation { min-height: 0; padding-block: .62rem .77rem; }
+  .annotation-note { grid-template-columns: 1fr; gap: .18rem; }
+  .annotation-title { font-size: 1.03rem; }
   .offer-strip { grid-template-columns: 1fr; gap: .4rem; margin-top: 1.4rem; }
   .page { padding-top: 1.6rem; }
   .site-foot { margin-top: 2.5rem; min-height: 63px; }
@@ -149,7 +152,7 @@ summary { cursor: pointer; }
 .marker-position:nth-of-type(1) { --button-y: min(var(--y), calc(var(--middle-pin) - 46px)); }
 .marker-position:nth-of-type(2) { --button-y: var(--middle-pin); }
 .marker-position:nth-of-type(3) { --button-y: clamp(calc(var(--middle-pin) + 46px), 84%, calc(100% - 22px)); }
-.marker-position .pin { left: var(--button-x); top: var(--button-y); min-width: 44px; min-height: 44px; z-index: 2; }
+.marker-position .pin { left: var(--button-x); top: var(--button-y); min-width: 44px; min-height: 44px; z-index: 2; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .marker-position .pin:focus-visible { outline-offset: 3px; }
 .pin-leader, .pin-elbow, .pin-target { position: absolute; pointer-events: none; z-index: 1; }
 .pin-leader { left: var(--x); top: var(--leader-start); height: var(--leader-size); border-left: 2px solid var(--accent); }

@@ -100,7 +100,12 @@ function example() {
       ${markers.map((marker, index) => `<div class="marker-position" style="--x:${100 * marker.x}%;--y:${100 * marker.y}%">
         <span class="pin-leader" aria-hidden="true"></span><span class="pin-elbow" aria-hidden="true"></span><span class="pin-target" aria-hidden="true"></span>
         <button type="button" class="pin" aria-label="Метка ${index + 1}, ${marker.title}" aria-pressed="${index === activeMarker}" data-marker="${index}">${index + 1}</button></div>`).join('')}</div>
-      <div class="annotation" aria-live="polite"><strong></strong><p></p></div>
+      <div class="annotation" aria-live="polite" aria-atomic="true">
+        <div class="annotation-note"><strong class="annotation-title"></strong><p class="annotation-copy"></p></div>
+        ${markers.map(({ title, copy }) => `<div class="annotation-note annotation-reserve" aria-hidden="true">
+          <span class="annotation-title">${safe(title)}</span><span class="annotation-copy">${safe(copy)}</span>
+        </div>`).join('')}
+      </div>
       <figcaption class="caption">Нажмите на метку, чтобы прочитать комментарий.</figcaption>
       <details class="public-clip"><summary>Смотреть учебный разбор <span>23 секунды</span></summary>
         <video controls playsinline preload="none" aria-label="Учебный видеоразбор с титрами" src="./assets/bookshop-clip.mp4"></video>
