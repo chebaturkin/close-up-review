@@ -98,3 +98,116 @@ for (const [engine, width, height] of runs) {
     } finally { await browser.close(); }
   });
 }
+
+async function openWebView(engine, width, loadSdk = false) {
+  const browser = await engine.launch({ headless: true });
+  const context = await browser.newContext({ viewport: { width, height: 750 }, hasTouch: true });
+  function installShell() {
+    const calls = new Set();
+    const flags = { reads: 0, ready: 0, backVisible: false };
+    const insets = {
+      'safe-area': { top: 21, right: 20, bottom: 17, left: 23 },
+      'content-safe-area': { top: 31, right: 5, bottom: 13, left: 5 },
+    };
+    window.shellProbe = {
+      flags, back: () => { for (const listener of calls) listener(); },
+      inset(name, side, value) { document.documentElement.style.setProperty(`--tg-${name}-inset-${side}`, `${value}px`); },
+    };
+    const setInsets = () => {
+      for (const [name, sides] of Object.entries(insets)) {
+        for (const [side, value] of Object.entries(sides)) window.shellProbe.inset(name, side, value);
+      }
+    };
+    if (document.documentElement) setInsets();
+    else document.addEventListener('DOMContentLoaded', setInsets, { once: true });
+    const webApp = {
+      ready() { flags.ready++; },
+      BackButton: {
+        onClick(listener) { calls.add(listener); },
+        offClick(listener) { calls.delete(listener); },
+        show() { flags.backVisible = true; },
+        hide() { flags.backVisible = false; },
+      },
+    };
+    Object.defineProperty(webApp, 'initData', {
+      get() { flags.reads++; return 'mock-telegram-launch-data'; },
+    });
+    window.Telegram = { WebApp: webApp };
+  }
+  if (loadSdk) {
+    await context.route('https://telegram.org/js/telegram-web-app.js', (route) =>
+      route.fulfill({ contentType: 'text/javascript', body: `(${installShell.toString()})()` }));
+  } else {
+    await context.addInitScript(installShell);
+  }
+  const page = await context.newPage();
+  const apiRequests = [];
+  await page.route('**/api/**', (request) => {
+    apiRequests.push(request.request().url());
+    return request.fulfill({ status: 418, json: { error: 'Unexpected private API request' } });
+  });
+  return { browser, page, apiRequests };
+}
+for (const engine of [chromium, webkit]) {
+  test(`${engine.name()}: a Pages URL cannot select a signed session in a Telegram shell`, async () => {
+    const { browser, page, apiRequests } = await openWebView(engine, 390, true);
+    try {
+      const entry = new URL(url);
+      entry.searchParams.set('mode', 'server');
+      entry.hash = 'tgWebAppVersion=9.0&tgWebAppPlatform=ios';
+      await page.goto(entry.href, { waitUntil: 'networkidle' });
+      assert.deepEqual(apiRequests, []);
+      assert.equal(await page.evaluate(() => window.shellProbe.flags.reads), 0);
+      assert.equal(await page.evaluate(() => window.shellProbe.flags.ready), 1);
+      assert.match(await page.locator('h1').textContent(), /Первые\s*секунды/);
+      assert.match(await page.locator('#mode-note').textContent(), /Веб-демо/);
+    } finally { await browser.close(); }
+  });
+
+  test(`${engine.name()}: narrow insets, native Back and application draft after refresh`, { timeout: 20_000 }, async () => {
+    const { browser, page, apiRequests } = await openWebView(engine, 320);
+    try {
+      await page.goto(url, { waitUntil: 'networkidle' });
+      assert.equal(await page.evaluate(() => window.shellProbe.flags.backVisible), false);
+      const header = await page.locator('.site-head').boundingBox();
+      const footer = await page.locator('.site-foot').boundingBox();
+      const viewport = await page.evaluate(() => ({
+        width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight,
+        bottomPadding: parseFloat(getComputedStyle(document.body).paddingBottom),
+      }));
+      assert.ok(header.y >= 52 && header.x >= 28 && header.x + header.width <= 295, 'Header overlaps the Telegram safe areas');
+      assert.equal(viewport.bottomPadding, 30);
+      assert.ok(viewport.width <= 320 && viewport.height - footer.y - footer.height >= 29, 'Bottom inset or viewport width is lost');
+      await page.evaluate(() => window.shellProbe.inset('content-safe-area', 'top', 40));
+      assert.ok((await page.locator('.site-head').boundingBox()).y >= 61, 'Updated safe area is ignored');
+      const pins = await page.getByRole('button', { name: /^Метка/ }).all();
+      assert.equal(pins.length, 3);
+      let bottom = 0;
+      for (const pin of pins) {
+        const rect = await pin.boundingBox();
+        assert.ok(rect.width >= 44 && rect.height >= 44 && rect.y >= bottom, 'Nearby markers have overlapping hit areas');
+        bottom = rect.y + rect.height;
+        await pin.tap();
+        assert.equal(await pin.getAttribute('aria-pressed'), 'true');
+      }
+      assert.equal(await page.locator('.annotation strong').textContent(), 'Подробнее');
+      await page.getByRole('link', { name: 'Забронировать разбор' }).tap();
+      await page.locator('[data-slot]').first().tap();
+      await page.getByText('Слот в резерве').waitFor();
+      await page.getByLabel('Ссылка на страницу').fill('https://knizhnaya.example/draft');
+      await page.getByLabel('Главный вопрос').fill('Черновик заявки для WebView');
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.getByText('Слот в резерве').waitFor();
+      assert.equal(await page.getByLabel('Ссылка на страницу').inputValue(), 'https://knizhnaya.example/draft');
+      assert.equal(await page.getByLabel('Главный вопрос').inputValue(), 'Черновик заявки для WebView');
+      assert.equal(await page.evaluate(() => window.shellProbe.flags.backVisible), true);
+      assert.equal(await page.evaluate(() => window.shellProbe.flags.ready), 1);
+      await page.evaluate(() => window.shellProbe.back());
+      await page.getByRole('link', { name: 'Забронировать разбор' }).waitFor();
+      assert.equal(await page.evaluate(() => window.shellProbe.flags.backVisible), false);
+      await page.getByRole('link', { name: 'Забронировать разбор' }).tap();
+      assert.equal(await page.getByLabel('Главный вопрос').inputValue(), 'Черновик заявки для WebView');
+      assert.deepEqual(apiRequests, []);
+    } finally { await browser.close(); }
+  });
+}

@@ -1,6 +1,18 @@
 import { Problem } from './domain.js';
 
-export function signedApi() {
+export async function telegramApp() {
+  if (!window.Telegram?.WebApp) {
+    await new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.src = 'https://telegram.org/js/telegram-web-app.js';
+      script.onload = script.onerror = resolve;
+      document.head.append(script);
+    });
+  }
+  return window.Telegram?.WebApp;
+}
+
+export function signedApi(app) {
   let token;
   const authHeader = () => token ? { Authorization: `Bearer ${token}` } : {};
   async function request(path, data) {
@@ -15,23 +27,10 @@ export function signedApi() {
     if (!response.ok) throw new Problem(response.status, body.error || 'Сервер пока недоступен.');
     return body;
   }
-  async function telegramInit() {
-    if (!window.Telegram?.WebApp) {
-      await new Promise((resolve) => {
-        const script = document.createElement('script');
-        script.src = 'https://telegram.org/js/telegram-web-app.js';
-        script.onload = script.onerror = resolve;
-        document.head.append(script);
-      });
-    }
-    const app = window.Telegram?.WebApp;
-    if (app?.initData) { app.ready?.(); return app.initData; }
-    return '';
-  }
   return {
     isDemo: false,
     async session() {
-      const signed = await telegramInit();
+      const signed = (await app)?.initData;
       if (signed) {
         try {
           const { token: credential, ...session } = await request('session', { initData: signed });

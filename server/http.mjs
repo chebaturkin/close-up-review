@@ -131,7 +131,8 @@ export async function createApp(config) {
       const url = new URL(req.url, 'http://localhost');
       const path = url.pathname;
       if (!path.startsWith('/api/')) {
-        if (['GET', 'HEAD'].includes(req.method) && await staticFile(req, res)) return;
+        const signedPage = url.searchParams.get('mode') === 'server';
+        if (['GET', 'HEAD'].includes(req.method) && await staticFile(req, res, signedPage)) return;
         return res.writeHead(404, privateHeaders).end();
       }
       const method = req.method;

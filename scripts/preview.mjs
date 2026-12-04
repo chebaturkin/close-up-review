@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 const types = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', png: 'image/png', mp4: 'video/mp4' };
 const publicFiles = new Set(['index.html', 'styles.css', 'app.js', 'domain.js', 'demo.js', 'api.js', 'assets/bookshop.png', 'assets/bookshop-clip.mp4']);
 
-export async function staticFile(request, response) {
+export async function staticFile(request, response, signedPage = false) {
   const path = new URL(request.url, 'http://localhost').pathname.slice(1) || 'index.html';
   if (!publicFiles.has(path)) return false;
   try {
@@ -14,7 +14,9 @@ export async function staticFile(request, response) {
       'Cache-Control': 'no-cache',
     };
     let status = 200;
-    let payload = body;
+    let payload = signedPage && path === 'index.html'
+      ? Buffer.from(body.toString('utf8').replace('data-runtime="demo"', 'data-runtime="signed"'))
+      : body;
     if (path.endsWith('.mp4')) {
       headers['Accept-Ranges'] = 'bytes';
       if (request.headers.range) {

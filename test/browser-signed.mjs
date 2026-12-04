@@ -21,9 +21,9 @@ test('WebKit uses signed headers without cookies to play a privately issued vide
   const browser = await webkit.launch({ headless: true });
   t.after(() => browser.close());
 
-  async function signedPage(id) {
+  async function signedPage(id, start = `invite_${config.invite}`, hashFragment = '') {
     const fields = {
-      auth_date: String(Math.floor(Date.now() / 1000)), start_param: `invite_${config.invite}`,
+      auth_date: String(Math.floor(Date.now() / 1000)), start_param: start,
       user: JSON.stringify({ id: Number(id), first_name: 'Тест' }),
     };
     const message = Object.entries(fields).sort().map(([key, value]) => `${key}=${value}`).join('\n');
@@ -33,8 +33,7 @@ test('WebKit uses signed headers without cookies to play a privately issued vide
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await context.addInitScript((data) => { window.Telegram = { WebApp: { initData: data, ready() {} } }; }, initData);
     const page = await context.newPage();
-    await page.goto(`${root}/?mode=server`, { waitUntil: 'networkidle' });
-    await page.getByRole('heading', { name: /Первые секунды/ }).waitFor();
+    await page.goto(`${root}/?mode=server${hashFragment}`, { waitUntil: 'networkidle' });
     await context.clearCookies();
     return { page, context };
   }
@@ -45,6 +44,11 @@ test('WebKit uses signed headers without cookies to play a privately issued vide
   await guest.page.getByText('Слот в резерве').waitFor();
   await guest.page.getByLabel('Ссылка на страницу').fill('https://knizhnaya.example/');
   await guest.page.getByLabel('Главный вопрос').fill('Что уточнить в заголовке?');
+  await guest.page.reload({ waitUntil: 'networkidle' });
+  await guest.context.clearCookies();
+  await guest.page.getByText('Слот в резерве').waitFor();
+  assert.equal(await guest.page.getByLabel('Ссылка на страницу').inputValue(), 'https://knizhnaya.example/');
+  assert.equal(await guest.page.getByLabel('Главный вопрос').inputValue(), 'Что уточнить в заголовке?');
   await guest.page.getByText('Приложить скриншот и вопросы к нему').click();
   await guest.page.locator('input[type=file]').setInputFiles(process.env.CLOSEUP_TEST_SCREENSHOT ??
     'demo-fixtures/public-examples/bookshop/first-screen.png');
@@ -75,8 +79,13 @@ test('WebKit uses signed headers without cookies to play a privately issued vide
   await guest.page.waitForFunction(() => document.querySelector('video')?.readyState >= 2);
   assert.ok(await guest.page.locator('video').evaluate((video) => video.duration >= 20));
   const privateHash = await guest.page.getByRole('link', { name: 'Личная страница разбора' }).getAttribute('href');
-  const outsider = await signedPage('903');
-  await outsider.page.goto(`${root}/?mode=server${privateHash}`);
+  const start = `review_${privateHash.split('/')[1]}`;
+  const launch = '#tgWebAppVersion=9.0&tgWebAppPlatform=ios';
+  const direct = await signedPage('902', start, launch);
+  assert.equal(new URL(direct.page.url()).hash, privateHash);
+  await direct.page.getByRole('heading', { name: 'Разбор выдан' }).waitFor();
+  const outsider = await signedPage('903', start, launch);
+  assert.equal(new URL(outsider.page.url()).hash, privateHash);
   await outsider.page.getByText('Разбор недоступен.').waitFor();
   assert.equal(app.store.activationCount(), 1);
 });

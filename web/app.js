@@ -1,5 +1,5 @@
 import { demoApi } from './demo.js';
-import { signedApi } from './api.js';
+import { signedApi, telegramApp } from './api.js';
 import { GUIDE, UPDATE_WINDOW } from './domain.js';
 
 const markers = [
@@ -21,7 +21,11 @@ const sample = {
 const main = document.querySelector('main');
 const authorLink = document.querySelector('#author-link');
 const query = new URLSearchParams(location.search);
-const api = query.get('mode') === 'server' ? signedApi() : demoApi(localStorage, query.get('ref') ?? GUIDE);
+const signedPage = document.documentElement.dataset.runtime === 'signed';
+const telegramFields = ['tgWebAppVersion', 'tgWebAppPlatform', 'tgWebAppData'];
+const launchFragment = isTelegramLaunch(new URLSearchParams(location.hash.slice(1)));
+const shell = signedPage || inTelegram() ? telegramApp() : Promise.resolve();
+const api = signedPage ? signedApi(shell) : demoApi(localStorage, query.get('ref') ?? GUIDE);
 let actor;
 let activeMarker = 0;
 let stateVersion = 0;
@@ -36,6 +40,33 @@ const clockFormatter = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minut
 const date = (millis) => `${dateFormatter.format(millis)} МСК`;
 const route = () => location.hash.slice(1).split('/')[0] || 'example';
 const go = (where) => { if (location.hash === `#${where}`) void render(); else location.hash = where; };
+const routeParent = new Map([
+  ['booking', 'example'], ['requests', 'example'], ['author', 'example'], ['review', 'requests'],
+]);
+let backButton;
+function isTelegramLaunch(params) { return telegramFields.some((field) => params.has(field)); }
+function inTelegram() {
+  const launched = launchFragment || isTelegramLaunch(query);
+  try {
+    if (launched) sessionStorage.setItem('close-up:telegram-shell', '1');
+    return Boolean(window.Telegram?.WebApp || launched || sessionStorage.getItem('close-up:telegram-shell'));
+  } catch { return Boolean(window.Telegram?.WebApp || launched); }
+}
+function syncBack() {
+  if (routeParent.has(route())) backButton?.show?.();
+  else backButton?.hide?.();
+}
+void shell.then((app) => {
+  app?.ready?.();
+  const button = app?.BackButton;
+  if (!button?.onClick) return;
+  backButton = button;
+  backButton.onClick(() => {
+    const parent = routeParent.get(route());
+    if (parent) location.replace(`#${parent}`);
+  });
+  syncBack();
+});
 const saveDraft = () => {
   try {
     sessionStorage.setItem(`draft:${actor.user}`, JSON.stringify({ url: draft.url, question: draft.question }));
@@ -49,7 +80,9 @@ function busy(button, action, problem) {
   return Promise.resolve().then(action).catch((error) => err(error, problem)).finally(() => { button.disabled = false; });
 }
 const message = () => '<p class="message" role="alert" tabindex="-1"></p>';
-const page = (title, body, lead = '') => `<section class="page"><a class="text-link" href="#example">← Открытый пример</a><h1>${title}</h1>${lead ? `<p class="muted">${lead}</p>` : ''}${body}</section>`;
+const page = (title, body, lead = '') => `<section class="page">${route() === 'review'
+  ? '<a class="text-link" href="#requests">← Мои заявки</a>'
+  : '<a class="text-link" href="#example">← Открытый пример</a>'}<h1>${title}</h1>${lead ? `<p class="muted">${lead}</p>` : ''}${body}</section>`;
 
 function example() {
   main.innerHTML = `
@@ -64,13 +97,9 @@ function example() {
     <figure class="figure">
       <div class="figure-heading"><h2>Книжная на углу</h2><span>Открытый пример</span></div>
       <div class="figure-image"><img src="./assets/bookshop.png" width="1440" height="900" alt="Первый экран вымышленной книжной. Заголовок слева, дата встречи и кнопка рядом с иллюстрацией книг.">
-      ${markers.map((marker, index) => {
-        const actual = 100 * marker.y;
-        const buttonY = [actual, 56, 84][index];
-        return `<div class="marker-position" style="--x:${100 * marker.x}%;--y:${actual}%;--button-y:${buttonY}%;--leader-start:${Math.min(actual, buttonY)}%;--leader-size:${Math.abs(actual - buttonY)}%">
+      ${markers.map((marker, index) => `<div class="marker-position" style="--x:${100 * marker.x}%;--y:${100 * marker.y}%">
         <span class="pin-leader" aria-hidden="true"></span><span class="pin-elbow" aria-hidden="true"></span><span class="pin-target" aria-hidden="true"></span>
-        <button type="button" class="pin" aria-label="Метка ${index + 1}, ${marker.title}" aria-pressed="${index === activeMarker}" data-marker="${index}">${index + 1}</button></div>`;
-      }).join('')}</div>
+        <button type="button" class="pin" aria-label="Метка ${index + 1}, ${marker.title}" aria-pressed="${index === activeMarker}" data-marker="${index}">${index + 1}</button></div>`).join('')}</div>
       <div class="annotation" aria-live="polite"><strong></strong><p></p></div>
       <figcaption class="caption">Нажмите на метку, чтобы прочитать комментарий.</figcaption>
       <details class="public-clip"><summary>Смотреть учебный разбор <span>23 секунды</span></summary>
@@ -344,6 +373,7 @@ async function render(focus = true) {
   const ownVersion = ++stateVersion;
   const active = () => ownVersion === stateVersion;
   const view = route();
+  syncBack();
   try {
     for (const link of document.querySelectorAll('nav a')) {
       if (link.hash.slice(1) === view) link.setAttribute('aria-current', 'page');
@@ -369,7 +399,9 @@ try {
   authorLink.hidden = !actor.author;
   authorLink.textContent = api.isDemo ? 'Автор демо' : 'Заявки автора';
   document.querySelector('#mode-note').textContent = api.isDemo ? 'Веб-демо · вымышленные данные' : 'Личный вход через Telegram';
-  if (!api.isDemo && !location.hash && actor.openBooking) location.hash = `review/${actor.openBooking}`;
+  if (signedPage && actor.openBooking && (!location.hash || launchFragment)) {
+    history.replaceState(history.state, '', `#review/${actor.openBooking}`);
+  }
   window.addEventListener('hashchange', () => void render());
   await render(false);
 } catch (error) {
