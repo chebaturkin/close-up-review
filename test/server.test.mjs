@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createApp } from '../server/http.mjs';
 
@@ -109,8 +109,9 @@ test('author issues private video, then accepts exactly one revision', async (t)
   const author = await login(AUTHOR);
   const { id } = (await req('slots', { cookie: guest })).data.slots[0];
   const hold = await reserve(req, guest, id);
-  const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jTcEAAAAASUVORK5CYII=';
-  const response = await req('bookings', { cookie: guest, json: { ...form, holdId: hold.id, screenshot: { data: tinyPng, markers: [{ x: 0.3, y: 0.5, question: 'Что здесь?' }] } } });
+  const screenshot = await readFile(new URL('../demo-fixtures/public-examples/bookshop/first-screen.png', import.meta.url));
+  const screenshotData = 'data:image/png;base64,' + screenshot.toString('base64');
+  const response = await req('bookings', { cookie: guest, json: { ...form, holdId: hold.id, screenshot: { data: screenshotData, markers: [{ x: 0.3, y: 0.5, question: 'Что здесь?' }] } } });
   assert.equal(response.status, 200, JSON.stringify(response.data));
   const booking = response.data;
   const base = `author/${booking.id}`;
